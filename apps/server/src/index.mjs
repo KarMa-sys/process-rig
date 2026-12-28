@@ -13,6 +13,8 @@ import { discoverModels } from '../../../packages/model-providers/src/index.mjs'
 import { createComposioAuthLink, listComposioAccounts, composioReadTools } from '../../../packages/composio/src/index.mjs'
 import { openRunStore } from '../../../packages/run-store/src/index.mjs'
 import { openFactories } from './services/factories.mjs'
+import { openProjects } from './services/projects.mjs'
+import { createBacklogService } from './services/backlog.mjs'
 import { readConfig, root } from './config.mjs'
 import { createThreads, HttpError } from './services/threads.mjs'
 import { ArtifactReviewError } from './services/artifact-review.mjs'
@@ -186,10 +188,12 @@ function factorySummary(definition, config, factoryId) {
 export async function startServer(config = readConfig()) {
   await mkdir(config.dataDir, { recursive: true, mode: 0o700 })
   const store = openRunStore(join(config.dataDir, 'runtime.sqlite'))
+  let projects
   let factories
   let credentials
   let integrations
   try {
+    projects = await openProjects(config)
     factories = await openFactories(config.dataDir, config.factoryDir, join(root, 'factories/minimal'), config.sharedSources, config.codingTemplateDir)
     credentials = await openProviderCredentials(config.dataDir, config.model, (model) => { config.model = model })
     integrations = await openIntegrationSettings(config)
@@ -266,6 +270,7 @@ export async function startServer(config = readConfig()) {
       } finally { await client.close() }
     },
   })
+  const backlog = createBacklogService({ config, factories, threads, scheduler, store })
   const tokenHash = config.token && hash(config.token)
   const sessions = new Map()
   const streams = new Map()
@@ -399,6 +404,29 @@ export async function startServer(config = readConfig()) {
         return json(response, 200, { models: safeCatalog(config.model, models) })
       }
       catch (error) { throw new HttpError(502, 'Model discovery failed. ' + error.message) }
+    }
+    if (pathname === apiPrefix + '/projects') {
+      if (method === 'GET') return json(response, 200, projects.list())
+      if (method === 'POST') {
+        const attached = await projects.attach(await readBody(request))
+        store.recordAudit('default', 'project.attached', 'Attached repository dynamically', { projectId: attached.id, path: attached.path })
+        return json(response, 201, attached)
+      }
+    }
+    const projectRoute = /^\/api\/v1\/projects\/([a-zA-Z0-9][a-zA-Z0-9_.-]{0,63})(?:\/(backlog|run-next|plan|auto-feed|orch-runs\/([A-Za-z0-9_-]{4,64})))?$/.exec(pathname)
+    if (projectRoute) {
+      const [, projectId, sub, runId] = projectRoute
+      if (!sub && method === 'DELETE') {
+        const result = await projects.detach(projectId)
+        store.recordAudit('default', 'project.detached', 'Detached repository', { projectId })
+        return json(response, 200, result)
+      }
+      if (sub === 'backlog' && method === 'GET') return json(response, 200, await backlog.getBacklog(projectId))
+      if (sub === 'run-next' && method === 'POST') return json(response, 202, await backlog.runNext(projectId, await readBody(request)))
+      if (sub === 'plan' && method === 'POST') return json(response, 201, backlog.startPlan(projectId, await readBody(request)))
+      if (sub === 'auto-feed' && method === 'POST') return json(response, 200, await backlog.setAutoFeed(projectId, await readBody(request)))
+      if (runId && method === 'GET') return json(response, 200, await backlog.getOrchRun(projectId, runId))
+      throw new HttpError(405, 'Method not allowed')
     }
     if (pathname === apiPrefix + '/factory' && method === 'GET') {
       const { definition, editable, revision } = factories.get(factoryId)

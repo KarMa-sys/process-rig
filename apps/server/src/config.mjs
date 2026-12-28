@@ -3,7 +3,7 @@ import { readEventSourceConfig } from '../../../packages/event-sources/src/index
 import { readModels } from '../../../packages/model-providers/src/config.mjs'
 import { readHttpTools } from '../../../packages/http-tools/src/index.mjs'
 import { remoteRunnerConfig } from '../../../packages/sandbox/src/remote-runner.mjs'
-import { resolve } from 'node:path'
+import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { readGitHubConfig } from '../../../packages/github-delivery/src/index.mjs'
 import { readHookDirectories } from '../../../packages/factory-policy/src/hooks.mjs'
@@ -33,6 +33,10 @@ export function readConfig(env = process.env) {
     }
     projects[id] = resolve(path)
   }
+  const rawRoots = (env.BSF_PROJECT_ROOTS || '').split(',').map((item) => item.trim()).filter(Boolean)
+  const projectRoots = rawRoots.length
+    ? [...new Set(rawRoots.map((item) => resolve(item)))]
+    : [...new Set(Object.values(projects).map((item) => dirname(item)))]
 
   const concurrency = Number(env.BSF_CONCURRENCY || 2)
   if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 16) {
@@ -57,7 +61,7 @@ export function readConfig(env = process.env) {
     composio: env.BSF_COMPOSIO_API_KEY ? { apiKey: env.BSF_COMPOSIO_API_KEY } : null,
     githubDefaults,
     github: githubDefaults.token && githubDefaults.destinations.size ? githubDefaults : null,
-    host, port, token, projects, concurrency,
+    host, port, token, projects, projectRoots, concurrency,
     secureCookie: env.BSF_SECURE_COOKIE === 'true',
     dataDir: resolve(env.BSF_DATA_DIR || '.blackarc'),
     factoryDir: resolve(env.BSF_FACTORY_DIR || resolve(root, 'factories/minimal')),

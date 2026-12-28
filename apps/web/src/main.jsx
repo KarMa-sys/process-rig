@@ -13,7 +13,7 @@ import "@fontsource-variable/geist";
 import "@fontsource/ibm-plex-mono/latin-400.css";
 import "./style.css";
 import BlueprintView from "./BlueprintView";
-import { Improvements, Metrics, Projects, ProjectPicker, RevisionHistory, Workers, projectMatches, projectOptions } from "./Operations";
+import { Improvements, Metrics, ProjectPicker, RevisionHistory, Workers, projectMatches, projectOptions } from "./Operations";
 import ArtifactReview, { DeliverablePreview } from "./ArtifactReview";
 import { request, threadPath, patchUrl, failedPatchUrl } from "./client";
 
@@ -23,6 +23,7 @@ const pages = [
   ["evaluation", "Evaluation", BarChart3], ["improvements", "Improve", Sparkles], ["factory", "Factory", Settings],
   ["governance", "Governance", ShieldCheck], ["settings", "Settings", Settings],
 ];
+const ProjectControlRoom = React.lazy(() => import("./ProjectControlRoom"));
 const FactoryStudio = React.lazy(() => import("./FactoryStudio"));
 const FactoryResources = React.lazy(() => import("./FactoryResources"));
 const SharedImports = React.lazy(() => import("./SharedImports"));
@@ -904,7 +905,7 @@ function App() {
           activePage === "settings" ? <SettingsPage view={view} refresh={() => refresh((value) => value + 1)}/> :
           activePage === "chat" ? <WorkerChat key={factory.id} factory={factory} threads={conversations} create={create} busy={busy} view={view}/> :
           activePage === "blueprint" ? <BlueprintPage key={factory.id} factory={factory} threads={runs} start={start}/> :
-          activePage === "projects" ? <Projects factory={factory} runs={runs} start={start}/> :
+          activePage === "projects" ? <ProjectControlRoom runs={runs} start={start} refresh={() => refresh((value) => value + 1)}/> :
           activePage === "metrics" ? <Metrics key={factory.id} factory={factory} runs={runs} Rows={ThreadRows}/> :
           activePage === "workers" ? <Workers factory={factory}/> :
           activePage === "improvements" ? <Improvements factory={factory} runs={runs} start={start}/> :

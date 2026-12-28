@@ -1,0 +1,225 @@
+.pcr-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.pcr-attach-form {
+  display: grid;
+  grid-template-columns: minmax(220px, 2fr) minmax(140px, 1fr) auto;
+  gap: 0.75rem;
+  align-items: end;
+  padding: 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.pcr-attach-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+}
+
+.pcr-roots {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 0.82rem;
+  opacity: 0.78;
+}
+
+.pcr-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 0.9rem;
+  margin-bottom: 1.25rem;
+}
+
+.pcr-card {
+  cursor: pointer;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.pcr-card-active {
+  border-color: var(--accent, #5b8cff);
+  box-shadow: 0 0 0 1px var(--accent, #5b8cff);
+}
+
+.pcr-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.pcr-path {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.76rem;
+  opacity: 0.72;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin: 0.25rem 0 0.5rem;
+}
+
+.pcr-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-bottom: 0.65rem;
+}
+
+.pcr-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.16));
+  background: rgba(127, 127, 127, 0.1);
+}
+
+.pcr-badge-ok {
+  border-color: rgba(34, 197, 94, 0.45);
+  color: #16a34a;
+  background: rgba(34, 197, 94, 0.1);
+}
+
+.pcr-badge-warn {
+  border-color: rgba(245, 158, 11, 0.45);
+  color: #d97706;
+  background: rgba(245, 158, 11, 0.1);
+}
+
+.pcr-badge-info {
+  border-color: rgba(59, 130, 246, 0.45);
+  color: #2563eb;
+  background: rgba(59, 130, 246, 0.1);
+}
+
+.pcr-panel {
+  padding: 1.15rem;
+}
+
+.pcr-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0.75rem 0 1rem;
+}
+
+.pcr-select {
+  padding: 0.45rem 0.6rem;
+  border-radius: 8px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.18));
+  background: var(--surface, transparent);
+  color: inherit;
+  font-size: 0.85rem;
+}
+
+.pcr-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: 8px;
+  font-size: 0.88rem;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.14));
+  background: rgba(127, 127, 127, 0.08);
+  margin-bottom: 0.85rem;
+}
+
+.pcr-plan-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.85rem;
+  border-radius: 8px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.16));
+  margin-bottom: 1rem;
+}
+
+.pcr-plan-box textarea {
+  width: 100%;
+  min-height: 76px;
+  padding: 0.5rem 0.65rem;
+  border-radius: 6px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.18));
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.pcr-task-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.pcr-task {
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
+  border-radius: 8px;
+  padding: 0.6rem 0.8rem;
+}
+
+.pcr-task summary {
+  cursor: pointer;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+}
+
+.pcr-task-id {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-weight: 600;
+  font-size: 0.8rem;
+}
+
+.pcr-task-body {
+  margin-top: 0.6rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+  font-size: 0.84rem;
+}
+
+.pcr-task-body pre {
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 0.78rem;
+  max-height: 220px;
+  overflow: auto;
+  padding: 0.5rem;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.14);
+}
+
+.pcr-error {
+  color: #dc2626;
+  font-size: 0.86rem;
+  margin: 0.35rem 0;
+}
+
+.pcr-note {
+  font-size: 0.84rem;
+  opacity: 0.8;
+  margin: 0.35rem 0;
+}
+
+@media (max-width: 720px) {
+  .pcr-attach-form {
+    grid-template-columns: 1fr;
+  }
+}
