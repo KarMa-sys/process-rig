@@ -8,7 +8,7 @@ import { mkdir, readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { basename, extname, join, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { publicProviders, resolveModel, safeCatalog, validModelId } from '../../../packages/model-providers/src/config.mjs'
+import { enforceSecurityTier, publicProviders, resolveModel, safeCatalog, validModelId } from '../../../packages/model-providers/src/config.mjs'
 import { discoverModels } from '../../../packages/model-providers/src/index.mjs'
 import { createComposioAuthLink, listComposioAccounts, composioReadTools } from '../../../packages/composio/src/index.mjs'
 import { openRunStore } from '../../../packages/run-store/src/index.mjs'
@@ -153,8 +153,16 @@ function factorySummary(definition, config, factoryId) {
     workers: definition.workers.map((worker) => {
       try {
         const selection = resolveModel(config.model, worker)
-        return { ...worker, model: selection?.model || worker.model, provider: selection?.profile.id ?? worker.provider,
-          modelConfigured: Boolean(selection?.profile.configured) }
+        if (selection) enforceSecurityTier(selection, worker.securityTier ?? 'standard', worker.name)
+        return {
+          ...worker,
+          model: selection?.model || worker.model,
+          provider: selection?.profile.id ?? worker.provider,
+          providerLabel: selection?.profile.label ?? null,
+          providerSecurityTier: selection?.profile.securityTier ?? null,
+          providerIsLocal: selection?.profile.isLocal ?? null,
+          modelConfigured: Boolean(selection?.profile.configured),
+        }
       } catch (error) {
         return { ...worker, model: null, modelConfigured: false, modelError: error.message }
       }

@@ -1,7 +1,7 @@
 import { normalizeLifecycleHooks } from '../../automation/src/lifecycle.mjs';
 import { normalizeMcpBindings } from '../../mcp-tools/src/index.mjs';
 import { normalizeSchedules, normalizePoll } from '../../automation/src/index.mjs';
-import { providerId } from '../../model-providers/src/config.mjs';
+import { providerId, SECURITY_TIERS } from '../../model-providers/src/config.mjs';
 import { normalizeHttpToolIds } from '../../http-tools/src/index.mjs';
 import { normalizeComposioBindings } from '../../composio/src/index.mjs';
 import { componentName, normalizeRunner, normalizeWebhook, normalizeNetwork } from '../../factory-policy/src/index.mjs';
@@ -91,6 +91,10 @@ export async function loadFactory(root, { sharedSources, pins } = {}) {
     validate(ajv, 'factory', manifest, 'factory.yaml');
   }
   const extension = manifest['x-blackarc'] ?? {};
+  const defaultSecurityTier = manifest['x-orch']?.defaultSecurityTier ?? extension.defaultSecurityTier ?? 'standard';
+  if (!SECURITY_TIERS.includes(defaultSecurityTier)) {
+    throw new Error('factory.yaml: invalid defaultSecurityTier ' + defaultSecurityTier);
+  }
   const repositories = factoryRepositories(manifest);
   const defaults = manifest.workerDefaults ?? manifest.agentDefaults ?? {};
   const policy = extension.governance ?? {};
@@ -203,6 +207,10 @@ export async function loadFactory(root, { sharedSources, pins } = {}) {
     if (provider !== undefined && (typeof provider !== 'string' || !providerId.test(provider))) {
       throw new Error(file + ': x-blackarc.provider must be a provider profile ID');
     }
+    const securityTier = data['x-orch']?.securityTier ?? data['x-blackarc']?.securityTier ?? defaultSecurityTier;
+    if (!SECURITY_TIERS.includes(securityTier)) {
+      throw new Error(file + ': invalid securityTier ' + securityTier);
+    }
     const workerTools = data['x-blackarc']?.tools;
     const workerSkills = data['x-blackarc']?.skills;
     const commands = data['x-blackarc']?.commands;
@@ -234,7 +242,7 @@ export async function loadFactory(root, { sharedSources, pins } = {}) {
     workers.push({
       id, name: data['x-blackarc']?.displayName ?? id, role: data.workerRole ?? 'custom',
       description: data.description ?? '', prompt, ...settings,
-      provider, tools: workerTools ?? (localTools.length ? localTools.map(({ name }) => name) : undefined), localTools,
+      provider, securityTier, tools: workerTools ?? (localTools.length ? localTools.map(({ name }) => name) : undefined), localTools,
       commands,
       skills: skillList.filter((skill) => !workerSkills || workerSkills.some((value) => selects(skill, value))),
       runner, networkPolicy: normalizeNetwork(data.networkPolicy), secretNames: data.secrets ?? defaults.secrets ?? governance.secretNames,
@@ -315,10 +323,15 @@ export async function loadFactory(root, { sharedSources, pins } = {}) {
       }
       if (stage['x-blackarc']?.parallel === true && !stage.stages) throw new Error(id + ': parallel requires a nested scope');
       const gates = Object.entries(stage.gates ?? {}).map(([gateId, gate]) => ({ id: gateId, ...gate }));
+      const stageSecurityTier = stage['x-orch']?.securityTier ?? stage['x-blackarc']?.securityTier;
+      if (stageSecurityTier !== undefined && !SECURITY_TIERS.includes(stageSecurityTier)) {
+        throw new Error(`Stage ${id}: invalid securityTier ${stageSecurityTier}`);
+      }
       const normalized = {
         id, parentId, name: stage.displayName ?? id, worker: stage.worker,
         description: stage.description ?? '', inputs: stage.inputs, outputs: stage.outputs,
         to: stage.to, gates, needs: dependencies.get(id), rejectTo,
+        ...(stageSecurityTier !== undefined && { securityTier: stageSecurityTier }),
       };
       if (stage.stages) {
         if (!containment.has(scope.worker)) containment.set(scope.worker, new Set());

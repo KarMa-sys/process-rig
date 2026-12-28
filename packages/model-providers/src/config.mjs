@@ -1,4 +1,53 @@
 import { createHash } from 'node:crypto'
+import { isIP } from 'node:net'
+
+export const SECURITY_TIERS = ['local-only', 'enterprise-protected', 'standard']
+const TIER_RANK = { standard: 1, 'enterprise-protected': 2, 'local-only': 3 }
+
+export function isLocalEndpoint(value) {
+  let url
+  try {
+    url = new URL(String(value ?? ''))
+  } catch {
+    return false
+  }
+  if (!['http:', 'https:'].includes(url.protocol) || !url.hostname) return false
+  const host = url.hostname.trim().toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '')
+  if (host === 'localhost' || host.endsWith('.local') || host.endsWith('.lan')) return true
+  const ipType = isIP(host)
+  if (ipType === 4) {
+    const [a, b] = host.split('.').map(Number)
+    return a === 127 || a === 10 || (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) || (a === 169 && b === 254)
+  }
+  if (ipType === 6) {
+    return host === '::1' || host.startsWith('fe80:') || host.startsWith('fc') || host.startsWith('fd')
+  }
+  return false
+}
+
+export function strictestSecurityTier(...tiers) {
+  let best = 'standard'
+  for (const tier of tiers) {
+    if (tier && Object.hasOwn(TIER_RANK, tier) && TIER_RANK[tier] > TIER_RANK[best]) best = tier
+  }
+  return best
+}
+
+export function enforceSecurityTier(selection, requiredTier = 'standard', subject = 'worker') {
+  if (!selection?.profile) return
+  const { profile } = selection
+  const profileTier = profile.securityTier || (profile.isLocal ? 'local-only' : 'standard')
+  if (profileTier === 'local-only' && !profile.isLocal) {
+    throw new Error(`Provider '${profile.id}' is marked local-only but its endpoint is not local`)
+  }
+  if (requiredTier === 'local-only' && !(profile.isLocal && profileTier === 'local-only')) {
+    throw new Error(`Security tier 'local-only' blocks ${subject} from routing to non-local provider '${profile.id}'`)
+  }
+  if (requiredTier === 'enterprise-protected' && !['local-only', 'enterprise-protected'].includes(profileTier)) {
+    throw new Error(`Security tier 'enterprise-protected' blocks ${subject} from routing to provider '${profile.id}' (${profileTier})`)
+  }
+}
 
 const types = {
   openai: { baseUrl: 'https://api.openai.com/v1', apiKeyEnv: 'OPENAI_API_KEY' },
@@ -68,16 +117,27 @@ export function readModels(env) {
     if (apiKey && [...models, input.defaultModel].some((model) => model?.includes(apiKey))) {
       throw new Error('A model ID cannot contain a provider credential')
     }
+    const isLocal = isLocalEndpoint(baseUrl)
+    const securityTier = input.securityTier ?? (isLocal ? 'local-only' : 'standard')
+    if (!SECURITY_TIERS.includes(securityTier)) {
+      throw new Error('Invalid securityTier for model provider ' + id)
+    }
+    if (securityTier === 'local-only' && !isLocal) {
+      throw new Error(`Provider '${id}' is marked local-only but baseUrl is not a local endpoint`)
+    }
     profiles.set(id, {
       id, type: input.type, label: input.label?.trim() ?? id, baseUrl, apiKey,
       configured: !keyEnv || Boolean(env[keyEnv]), models: [...new Set([...(input.defaultModel ? [input.defaultModel] : []), ...models])],
-      defaultModel: input.defaultModel, maxOutputTokens, tokenField,
+      defaultModel: input.defaultModel, maxOutputTokens, tokenField, isLocal, securityTier,
     })
   }
   if (env.BSF_MODEL_BASE_URL) {
     if (profiles.has('legacy')) throw new Error('The legacy model profile ID is reserved while BSF_MODEL_BASE_URL is set')
-    profiles.set('legacy', { id: 'legacy', type: 'openai', label: 'Legacy endpoint', baseUrl: endpoint(env.BSF_MODEL_BASE_URL),
-      apiKey: env.BSF_MODEL_API_KEY, configured: true, models: [], maxOutputTokens: 4096, tokenField: 'max_tokens' })
+    const legacyUrl = endpoint(env.BSF_MODEL_BASE_URL)
+    const legacyLocal = isLocalEndpoint(legacyUrl)
+    profiles.set('legacy', { id: 'legacy', type: 'openai', label: 'Legacy endpoint', baseUrl: legacyUrl,
+      apiKey: env.BSF_MODEL_API_KEY, configured: true, models: [], maxOutputTokens: 4096, tokenField: 'max_tokens',
+      isLocal: legacyLocal, securityTier: legacyLocal ? 'local-only' : 'standard' })
   }
   const defaultProvider = env.BSF_DEFAULT_PROVIDER || (profiles.has('legacy') ? 'legacy' : profiles.keys().next().value)
   if (defaultProvider && !profiles.has(defaultProvider)) throw new Error('Unknown BSF_DEFAULT_PROVIDER')
@@ -139,6 +199,8 @@ export function publicProviders(config) {
     defaultProvider: config?.defaultProvider ?? null,
     providers: [...(config?.profiles.values() ?? [])].map((profile) => ({
       id: profile.id, label: profile.label, type: profile.type, configured: profile.configured, discovery: profile.configured,
+      securityTier: profile.securityTier ?? (profile.isLocal ? 'local-only' : 'standard'),
+      isLocal: Boolean(profile.isLocal),
       models: safeCatalog(config, profile.models),
       defaultModel: profile.defaultModel && safeCatalog(config, [profile.defaultModel])[0],
     })),

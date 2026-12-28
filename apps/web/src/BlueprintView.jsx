@@ -159,8 +159,8 @@ function arrangeGraph(graph, vertical) {
   const axisGap = vertical ? 58 : 50;
   const sizes = layers.map(layer => layer.map(node => {
     const pin = node.type === "start" || node.type === "end";
-    const width = node.nested ? node.nested.layout.width + 20 : pin ? 44 : vertical ? 172 : 148;
-    const height = node.nested ? node.nested.layout.height + 64 : pin ? 44 : vertical ? 78 : 112;
+    const width = node.nested ? node.nested.layout.width + 20 : pin ? 44 : vertical ? 216 : 196;
+    const height = node.nested ? node.nested.layout.height + 64 : pin ? 44 : vertical ? 96 : 132;
     return { node, width, height, along: vertical ? height : width, across: vertical ? width : height };
   }));
   const crossSize = layer => layer.reduce((sum, point) => sum + point.across, 0) + (layer.length - 1) * crossGap;
@@ -232,23 +232,88 @@ const nodeIcons = { start: Play, stage: FileCode2, scope: FolderTree, gate: Diam
 const statusPriority = ["needs-input", "waiting", "hook-wait", "running", "queued"];
 const threadHref = thread => "#/threads/" + encodeURIComponent(thread.id);
 
+const TIER_RANK = { standard: 1, "enterprise-protected": 2, "local-only": 3 };
+function effectiveNodeTier(stage, worker) {
+  const s = stage?.securityTier;
+  const w = worker?.securityTier;
+  if (s && w) return (TIER_RANK[s] || 0) >= (TIER_RANK[w] || 0) ? s : w;
+  return s || w || "standard";
+}
+
+function modelLabel(worker) {
+  if (worker?.modelError) return "Policy / model error";
+  if (worker?.provider && worker?.model && worker.model !== "auto") return `${worker.provider} · ${worker.model}`;
+  if (worker?.provider) return worker.provider;
+  if (worker?.model && worker.model !== "auto") return worker.model;
+  return "Auto model";
+}
+
+function SecurityBadge({ tier, error }) {
+  const label = error ? "blocked" : tier || "standard";
+  const cls = error ? "bp-tier-error" : `bp-tier-${label}`;
+  return <span className={`bp-tier-badge ${cls}`} title={`Security tier: ${label}`}>{label}</span>;
+}
+
+function AgentCatalog({ workers }) {
+  return <div className="bp-catalog" role="region" aria-label="Agent and function catalog">
+    <table>
+      <thead>
+        <tr>
+          <th>Worker</th>
+          <th>Role</th>
+          <th>Provider</th>
+          <th>Model</th>
+          <th>Security tier</th>
+          <th>Skills</th>
+          <th>Tools / MCPs</th>
+        </tr>
+      </thead>
+      <tbody>
+        {workers.map(worker => {
+          const mcpNames = Object.entries(worker.mcpServers || {}).map(([id, names]) =>
+            Array.isArray(names) ? `${id}(${names.length})` : id
+          );
+          const tools = [...(worker.tools || []), ...mcpNames];
+          const skills = (worker.skills || []).map(skill => skill.name || skill.path || skill);
+          return <tr key={worker.id}>
+            <td><strong>{worker.name || worker.id}</strong><small className="bp-cat-id">{worker.id}</small></td>
+            <td>{worker.role || "custom"}</td>
+            <td>{worker.provider || "—"}</td>
+            <td className="bp-cat-mono">{worker.modelError ? <span className="bp-cat-err">{worker.modelError}</span> : (worker.model || "auto")}</td>
+            <td><SecurityBadge tier={worker.securityTier || "standard"} error={Boolean(worker.modelError)}/></td>
+            <td>{skills.length ? skills.join(", ") : "—"}</td>
+            <td>{tools.length ? tools.join(", ") : "—"}</td>
+          </tr>;
+        })}
+      </tbody>
+    </table>
+  </div>;
+}
+
 function BlueprintNode({ node, selected, onSelect, position, children }) {
   const Icon = nodeIcons[node.type];
   const state = statusPriority.find(status => node.threads.some(thread => thread.status === status));
   const [thread] = node.threads;
+  const showMeta = node.type === "stage" || node.type === "scope";
+  const tier = showMeta ? effectiveNodeTier(node.stage, node.worker) : null;
+  const routing = showMeta ? modelLabel(node.worker) : null;
 
   return <div className={`bp-node-wrap bp-node-wrap-${node.type}`} style={position}>
     <button
       type="button"
       className={`bp-node bp-${node.type}`}
       aria-pressed={selected}
-      title={node.title}
+      title={showMeta ? `${node.title} · ${routing} · ${tier}` : node.title}
       onClick={onSelect}
     >
       <span className="bp-node-icon"><Icon size={17} aria-hidden="true"/></span>
       <span className="bp-node-text">
         {node.subtitle && <small>{node.subtitle}</small>}
         <strong>{node.title}</strong>
+        {showMeta && <span className="bp-node-meta">
+          <span className="bp-model-chip" title={routing}>{routing}</span>
+          <SecurityBadge tier={tier} error={Boolean(node.worker?.modelError)}/>
+        </span>}
       </span>
     </button>
     {children}
@@ -324,8 +389,15 @@ function Inspector({ id, node, transitions, dependencies, parallel, editable, on
     <dl>
       {(node.type === "stage" || node.type === "scope") && <>
         <Fact label="Worker">{node.worker?.name || stage.worker}</Fact>
+        <Fact label="Role">{node.worker?.role}</Fact>
         {editable && <Fact label="Definition"><a className="bp-next" href={"#/factory?" + new URLSearchParams({ view: "source", stage: stage.id })}>Edit stage <ChevronRight size={14}/></a></Fact>}
+        <Fact label="Provider">{node.worker?.providerLabel ? `${node.worker.providerLabel} (${node.worker.provider})` : node.worker?.provider}</Fact>
         <Fact label="Model">{node.worker?.model === "auto" ? undefined : node.worker?.model}</Fact>
+        <Fact label="Security tier"><SecurityBadge tier={effectiveNodeTier(stage, node.worker)} error={Boolean(node.worker?.modelError)}/></Fact>
+        {node.worker?.modelError && <Fact label="Policy / error"><span className="bp-cat-err">{node.worker.modelError}</span></Fact>}
+        <Fact label="Skills">{node.worker?.skills?.length ? node.worker.skills.map(skill => skill.name || skill.path || skill).join(", ") : undefined}</Fact>
+        <Fact label="Tools">{node.worker?.tools?.length ? node.worker.tools.join(", ") : undefined}</Fact>
+        <Fact label="MCPs">{node.worker?.mcpServers && Object.keys(node.worker.mcpServers).length ? Object.keys(node.worker.mcpServers).join(", ") : undefined}</Fact>
         <Fact label="Description">{stage.description}</Fact>
         <Fact label="Inputs">{stage.inputs}</Fact>
         <Fact label="Expected output">{stage.outputs}</Fact>
@@ -383,6 +455,7 @@ export default function BlueprintView({ blueprint, threads = [], workers = [], s
   const [selection, select] = useState(null);
   const [trail, setTrail] = useState([]);
   const [expanded, setExpanded] = useState(true);
+  const [viewMode, setViewMode] = useState("graph");
   const [navigator, setNavigator] = useState(false);
   const [vertical, setVertical] = useState(() => matchMedia("(max-width: 620px)").matches);
   const [manualZoom, setZoom] = useState(null);
@@ -454,13 +527,18 @@ export default function BlueprintView({ blueprint, threads = [], workers = [], s
       </div>
       </div>
       <div className="bp-actions">
+      <button type="button" className="secondary" aria-pressed={viewMode === "catalog"} onClick={() => setViewMode(viewMode === "graph" ? "catalog" : "graph")}>
+        <ListTree size={15}/> {viewMode === "graph" ? "Catalog" : "Graph"}
+      </button>
       <a className="secondary" href="#/factory?view=source&file=factory.yaml"><Code2 size={15}/> Definition</a>
-      {hasScopes && <button type="button" className="secondary" onClick={() => { setExpanded(!expanded); select(null); }}>
+      {hasScopes && viewMode === "graph" && <button type="button" className="secondary" onClick={() => { setExpanded(!expanded); select(null); }}>
         <FolderTree size={15}/> {expanded ? "Collapse scopes" : "Expand scopes"}
       </button>}
       {start && <button type="button" className="primary bp-run" onClick={() => start(blueprint.id)}><Play size={15}/> Start run</button>}
       </div>
     </div>
+    {viewMode === "catalog" && <AgentCatalog workers={workers}/>}
+    {viewMode === "graph" && <>
     {!!trail.length && <div className="bp-breadcrumbs" aria-label="Scope path">
       <button type="button" onClick={() => goToScope([], trail[0])}>{blueprint.name}</button>
       {trail.map((id, index) => <React.Fragment key={id}>
@@ -536,5 +614,6 @@ export default function BlueprintView({ blueprint, threads = [], workers = [], s
       {gateCount > 0 && <span className="bp-legend-gate"><Diamond size={14} aria-hidden="true"/> Human approval</span>}
       <span className="bp-legend-live"><Clock3 size={14} aria-hidden="true"/> Live threads</span>
     </div>
+    </>}
   </section>;
 }

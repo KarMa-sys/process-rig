@@ -1,5 +1,5 @@
 import { loadMcpTools } from '../../mcp-tools/src/index.mjs'
-import { resolveModel } from '../../model-providers/src/config.mjs'
+import { enforceSecurityTier, resolveModel, strictestSecurityTier } from '../../model-providers/src/config.mjs'
 import { requestModel } from '../../model-providers/src/index.mjs'
 import { bindHttpTools } from '../../http-tools/src/index.mjs'
 import { loadComposioTools } from '../../composio/src/index.mjs'
@@ -82,6 +82,7 @@ export async function runWorker({ config, worker, stage, thread, repo, attachedR
   }
   const selected = resolveModel(config, worker, thread.modelSelection?.[worker.id])
   if (!selected) throw new Error(`Set a model ID for ${worker.name} before running this blueprint`)
+  enforceSecurityTier(selected, strictestSecurityTier(worker.securityTier, stage?.securityTier), stage?.name ?? worker.name)
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(5 * 60_000)])
   const canWrite = preparingSpec || Boolean(artifactRevision) ||
     (!requiresSpecApproval && !['plumb', 'astra'].includes(worker.id))

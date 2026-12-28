@@ -207,6 +207,21 @@ function StageInspector({ id, stage, files, workerIds, targets, parallel, specif
           {workerIds.map(worker => <option key={worker} value={worker}>{worker}</option>)}
         </select></label>
       </div>
+      <label>Security tier<select aria-label="Security tier" value={stage["x-orch"]?.securityTier ?? ""}
+        onChange={event => {
+          const next = event.target.value;
+          if (next) setField(["x-orch", "securityTier"], next);
+          else {
+            const rest = { ...(stage["x-orch"] ?? {}) };
+            delete rest.securityTier;
+            setField(["x-orch"], Object.keys(rest).length ? rest : undefined);
+          }
+        }}>
+        <option value="">Inherit (worker / factory)</option>
+        <option value="local-only">local-only</option>
+        <option value="enterprise-protected">enterprise-protected</option>
+        <option value="standard">standard</option>
+      </select></label>
       <label>Description<textarea rows={2} value={stage.description ?? ""} onChange={event => setField(["description"], event.target.value || undefined)}/></label>
       <div className="be-two">
         <label>Inputs<textarea rows={2} value={stage.inputs ?? ""} onChange={event => setField(["inputs"], event.target.value || undefined)}/></label>

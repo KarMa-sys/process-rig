@@ -1,7 +1,7 @@
 import { joinEvents, lifecycleEvents } from '../../../../packages/automation/src/lifecycle.mjs'
 import { matchLifecycleJobs } from './lifecycle-hooks.mjs'
 import { runParallel } from './parallel.mjs'
-import { pinModel, resolveModel } from '../../../../packages/model-providers/src/config.mjs'
+import { enforceSecurityTier, pinModel, resolveModel, strictestSecurityTier } from '../../../../packages/model-providers/src/config.mjs'
 import { networkAllows, runtimeDenial } from '../../../../packages/factory-policy/src/index.mjs'
 import { repositoryPlan } from '../../../../packages/factory-policy/src/repositories.mjs'
 import { loadHookPolicies } from '../../../../packages/factory-policy/src/hooks.mjs'
@@ -675,7 +675,14 @@ export function createThreads(config, factories, store) {
       if (missing) throw new HttpError(422, 'Register the configured HTTP tool: ' + missing)
       for (const worker of workers) {
         let selected
-        try { selected = resolveModel(config.model, worker) }
+        const stageTiers = (blueprint.stages ?? [])
+          .filter((stage) => stage.worker === worker.id && stage.securityTier)
+          .map((stage) => stage.securityTier)
+        const requiredTier = strictestSecurityTier(worker.securityTier, ...stageTiers)
+        try {
+          selected = resolveModel(config.model, worker)
+          if (selected) enforceSecurityTier(selected, requiredTier, worker.name)
+        }
         catch (error) { throw new HttpError(422, error.message) }
         if (!selected) throw new HttpError(422, 'No model configured for ' + worker.name)
         if (!selected.profile.configured) throw new HttpError(422, 'Set the credentials for model provider ' + selected.profile.id)
